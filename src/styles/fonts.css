@@ -1,0 +1,2 @@
+/* Fonts are loaded from index.html <link> tags (not @import) to avoid FOUC.
+   @import blocks the rest of CSS until Google Fonts respond. */
