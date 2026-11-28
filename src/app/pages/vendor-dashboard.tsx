@@ -409,6 +409,57 @@ function parseDynamicInputsFromApi(raw: unknown): Record<string, string> {
 //       { month: "March", revenue: "₹1,21,350", pct: 100 },
 // ]
 
+type VendorEventItem = {
+  id: number;
+  title: string;
+  price: number | null;
+  image: string;
+  totalCapacity: number;
+  soldTickets: number;
+  active: boolean;
+  eventDate: string;
+};
+
+type TicketInventoryItem = {
+  event: string;
+  adult: { available: number; total: number };
+  child: { available: number; total: number };
+  status?: string;
+};
+
+type EventBookingAnalyticsItem = {
+  name: string;
+  bookings: number;
+  pct: number;
+};
+
+type MonthlyRevenueItem = {
+  month: string;
+  revenue: string | number;
+  pct: number;
+};
+
+type VendorBookingItem = {
+  id: string;
+  event: string;
+  customer: string;
+  email: string;
+  phone: string;
+  date: string;
+  tickets: number;
+  gross: number;
+  serviceCharges: number;
+  netSettlement: number;
+  serviceChargePercent: number | null;
+  amount: number;
+  couponCode: string | null;
+  couponDiscount: number;
+  paymentStatus: string;
+  paymentMethod: string;
+  transactionId: string | null;
+  status: string;
+};
+
 type VendorEarningsSummary = {
   totalEarningsFormatted: string;
   pendingPayoutFormatted: string;
@@ -718,10 +769,10 @@ export function VendorDashboardPage() {
     typeof window !== "undefined" ? getAuthToken() : null;
   // ------------------------------------ //
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [vendorEvents, setVendorEvents] = useState<any>([]);
-  const [ticketInventory, setticketInventory] = useState<any>([]);
-  const [totalBookings, settotalBookings] = useState<any>([]);
-  const [monthRevenue, setmonthRevenue] = useState<any>([]);
+  const [vendorEvents, setVendorEvents] = useState<VendorEventItem[]>([]);
+  const [ticketInventory, setticketInventory] = useState<TicketInventoryItem[]>([]);
+  const [totalBookings, settotalBookings] = useState<EventBookingAnalyticsItem[]>([]);
+  const [monthRevenue, setmonthRevenue] = useState<MonthlyRevenueItem[]>([]);
   const [supportTickets, setSupportTickets] = useState<VendorSupportTicket[]>([]);
   const [vendorInquiries, setVendorInquiries] = useState<VendorInquiryRow[]>([]);
   const [inquiriesLoading, setInquiriesLoading] = useState(false);
@@ -797,16 +848,17 @@ export function VendorDashboardPage() {
     const fetchEvents = async () => {
       try {
         const res = await API.get("/get-event");
+        const rows = Array.isArray(res.data?.events) ? res.data.events : [];
 
         // 🔥 backend data ko UI format me convert
-        const formatted = res.data.events.map((e: any) => ({
-          id: e.id,
-          title: e.title,
+        const formatted: VendorEventItem[] = rows.map((e: Record<string, unknown>) => ({
+          id: Number(e.id ?? 0),
+          title: String(e.title ?? ""),
           price: e.price != null ? Number(e.price) : null,
           image: e.image
-            ? `${apiOrigin}${e.image}`
+            ? `${apiOrigin}${String(e.image)}`
             : "https://via.placeholder.com/300",
-          totalCapacity: e.total_capacity ?? 0,
+          totalCapacity: Number(e.total_capacity ?? 0),
           soldTickets: 0,
           active: e.status === "published",
           eventDate: e.event_date ? String(e.event_date).split("T")[0] : "",
@@ -821,10 +873,11 @@ export function VendorDashboardPage() {
     const fetchBookings = async () => {
       try {
         const res = await API.get("/get-bookings");
+        const rows = Array.isArray(res.data?.bookings) ? res.data.bookings : [];
 
         // { id: "LB78423", event: "Splash World", customer: "Priya Sharma", email: "priya@email.com", phone: "+91 98765 43210", date: "Mar 18, 2026", tickets: 3, amount: "₹2,397", status: "Confirmed" }
         // 🔥 backend data ko UI format me convert
-        const formatted = res.data.bookings.map((e: Record<string, unknown>) => {
+        const formatted: VendorBookingItem[] = rows.map((e: Record<string, unknown>) => {
           const gross = Number(e.total_amount ?? 0);
           const sc = Number(e.service_charges ?? 0);
           const net = Number(
@@ -835,17 +888,17 @@ export function VendorDashboardPage() {
               ? Number(e.service_charge_percent)
               : null;
           return {
-            id: e.booking_id,
-            event: (e.event as { title?: string })?.title,
-            customer: e.name,
-            email: e.email,
-            phone: e.phone,
-            date: e.event_date,
-            tickets: e.total_tickets,
+            id: String(e.booking_id ?? ""),
+            event: String((e.event as { title?: string })?.title ?? ""),
+            customer: String(e.name ?? ""),
+            email: String(e.email ?? ""),
+            phone: String(e.phone ?? ""),
+            date: String(e.event_date ?? ""),
+            tickets: Number(e.total_tickets ?? 0),
             gross,
             serviceCharges: sc,
             netSettlement: net,
-            serviceChargePercent: Number.isFinite(pct) ? pct : null,
+            serviceChargePercent: pct != null && Number.isFinite(pct) ? pct : null,
             amount: gross,
             couponCode: e.coupon_code ? String(e.coupon_code) : null,
             couponDiscount: Number(e.coupon_discount ?? 0),
@@ -867,7 +920,7 @@ export function VendorDashboardPage() {
       try {
         const res = await API.get("/event-inventory");
 
-        setticketInventory(res.data.events);
+        setticketInventory(Array.isArray(res.data?.events) ? res.data.events : []);
       } catch (err) {
         console.log(err);
       }
@@ -876,9 +929,9 @@ export function VendorDashboardPage() {
     const analytics = async () => {
       try {
         const res = await API.get("/analytics");
-        
-        settotalBookings(res.data.events);
-        setmonthRevenue(res.data.monthly);
+
+        settotalBookings(Array.isArray(res.data?.events) ? res.data.events : []);
+        setmonthRevenue(Array.isArray(res.data?.monthly) ? res.data.monthly : []);
       } catch (err) {
         console.log(err);
       }
@@ -898,8 +951,8 @@ export function VendorDashboardPage() {
             String(row.status ?? "").toLowerCase() === "closed"
               ? "closed"
               : String(row.status ?? "").toLowerCase() === "processing"
-              ? "processing"
-              : "pending",
+                ? "processing"
+                : "pending",
           attachmentImage: String(row.attachmentImage ?? ""),
           createdAt: row.createdAt
             ? new Date(String(row.createdAt)).toLocaleDateString()
@@ -910,8 +963,8 @@ export function VendorDashboardPage() {
           prev && mapped.some((t) => t.id === prev)
             ? prev
             : mapped.length > 0
-            ? mapped[0].id
-            : "",
+              ? mapped[0].id
+              : "",
         );
       } catch (err) {
         console.log(err);
@@ -1080,11 +1133,11 @@ export function VendorDashboardPage() {
   }, [activeTab]);
 
   useEffect(() => {
-    if(!token){
+    if (!token) {
       toast.error("Session expired, please login!");
-        navigate('/login/vendor',{
-          state: { message: "Session expired, please login!" },
-        })
+      navigate('/login/vendor', {
+        state: { message: "Session expired, please login!" },
+      })
       return;
     }
 
@@ -1132,12 +1185,12 @@ export function VendorDashboardPage() {
     })();
   }, [token]);
 
-  const [eventStates, setEventStates] = useState<Record<string, boolean>>(
-    Object.fromEntries(vendorEvents.map((e) => [e.id, e.active])),
+  const [eventStates, setEventStates] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(vendorEvents.map((e) => [String(e.id), e.active])),
   );
-  const [ticketStatuses, setTicketStatuses] = useState<Record<number, string>>(
+  const [ticketStatuses, setTicketStatuses] = useState<Record<number, string>>(() =>
     Object.fromEntries(
-      ticketInventory.map((_, i) => [i, ticketInventory[i].status]),
+      ticketInventory.map((item, i) => [i, item.status ?? "available"]),
     ),
   );
   const [bookingSearch, setBookingSearch] = useState("");
@@ -1223,12 +1276,12 @@ export function VendorDashboardPage() {
   const inputClass =
     "w-full px-4 py-3 bg-card border border-border/60 rounded-lg text-[0.875rem] outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/10 transition-all";
 
-  const toggleEvent = async (id: string) => {
+  const toggleEvent = async (id: number | string) => {
     // setEventStates((prev) => ({ ...prev, [id]: !prev[id] }));
 
     try {
       // current event nikaal
-      const currentEvent = vendorEvents.find((e) => e.id === id);
+      const currentEvent = vendorEvents.find((e) => String(e.id) === String(id));
 
       if (!currentEvent) return;
 
@@ -1243,18 +1296,18 @@ export function VendorDashboardPage() {
 
       // 🔄 UI update (instant feel)
       setVendorEvents((prev) =>
-        prev.map((e) => (e.id === id ? { ...e, active: !e.active } : e)),
+        prev.map((e) => (String(e.id) === String(id) ? { ...e, active: !e.active } : e)),
       );
       setEventStates((prev) => ({
         ...prev,
         [String(id)]: !currentEvent.active,
       }));
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.log(err);
       toast.error("Failed to update 💀");
     }
   };
-  const [bookingsData, setbookingsData] = useState<any>([]);
+  const [bookingsData, setbookingsData] = useState<VendorBookingItem[]>([]);
 
   const filteredBookings = bookingsData.filter((b) => {
     const matchesSearch =
@@ -1929,8 +1982,8 @@ export function VendorDashboardPage() {
           String(row.status ?? "").toLowerCase() === "closed"
             ? "closed"
             : String(row.status ?? "").toLowerCase() === "processing"
-            ? "processing"
-            : "pending",
+              ? "processing"
+              : "pending",
         attachmentImage: String(row.attachmentImage ?? ""),
         createdAt: row.createdAt
           ? new Date(String(row.createdAt)).toLocaleDateString()
@@ -2242,7 +2295,7 @@ export function VendorDashboardPage() {
                 </h3>
                 <p className="text-[0.6875rem] text-white/40">Adventure Co.</p>
               </div> */}
-              <img src={logo} alt="GoGatherHub-Logo" width={200} loading="lazy" className="img-fluid"/>
+              <img src={logo} alt="GoGatherHub-Logo" width={200} loading="lazy" className="img-fluid" />
             </div>
             <button
               className="lg:hidden p-1 text-white/60"
@@ -2263,11 +2316,10 @@ export function VendorDashboardPage() {
                 goToTab(item.id);
                 setSidebarOpen(false);
               }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-[0.8125rem] transition-all duration-200 ${
-                activeTab === item.id
-                  ? "bg-primary/15 text-purple-glow border border-primary/20"
-                  : "text-white/50 hover:bg-white/5 hover:text-white/80 border border-transparent"
-              }`}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-[0.8125rem] transition-all duration-200 ${activeTab === item.id
+                ? "bg-primary/15 text-purple-glow border border-primary/20"
+                : "text-white/50 hover:bg-white/5 hover:text-white/80 border border-transparent"
+                }`}
               style={{ fontWeight: activeTab === item.id ? 600 : 400 }}
             >
               <item.icon className="w-4 h-4" />
@@ -2315,13 +2367,12 @@ export function VendorDashboardPage() {
               <p style={{ fontWeight: 600 }}>{user?.name || "Vendor"}</p>
               <span className="text-muted-foreground">|</span>
               <span
-                className={`px-3 py-1.5 rounded-lg border shadow-sm ${
-                  vendorApprovalStatus === "Approved"
-                    ? "bg-emerald-500/8 text-emerald-800 border-emerald-500/25"
-                    : vendorApprovalStatus === "Rejected"
-                      ? "bg-red-500/8 text-red-800 border-red-500/25"
-                      : "bg-amber-500/8 text-amber-900 border-amber-500/25"
-                }`}
+                className={`px-3 py-1.5 rounded-lg border shadow-sm ${vendorApprovalStatus === "Approved"
+                  ? "bg-emerald-500/8 text-emerald-800 border-emerald-500/25"
+                  : vendorApprovalStatus === "Rejected"
+                    ? "bg-red-500/8 text-red-800 border-red-500/25"
+                    : "bg-amber-500/8 text-amber-900 border-amber-500/25"
+                  }`}
                 style={{ fontWeight: 800 }}
               >
                 <span className="text-[0.65rem] uppercase tracking-wide opacity-80">Status · </span>
@@ -2488,13 +2539,13 @@ export function VendorDashboardPage() {
                   >
                     Recent Bookings
                   </h3>
-                <button
-                  onClick={() => goToTab("bookings")}
-                  className="text-[0.75rem] text-primary flex items-center gap-1"
-                  style={{ fontWeight: 600 }}
-                >
-                  View All <ArrowUpRight className="w-3 h-3" />
-                </button>
+                  <button
+                    onClick={() => goToTab("bookings")}
+                    className="text-[0.75rem] text-primary flex items-center gap-1"
+                    style={{ fontWeight: 600 }}
+                  >
+                    View All <ArrowUpRight className="w-3 h-3" />
+                  </button>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full">
@@ -2551,7 +2602,7 @@ export function VendorDashboardPage() {
                             <span className="inline-flex items-center gap-0.5">
                               ₹{Number(b.serviceCharges ?? 0).toLocaleString()}
                               {b.serviceChargePercent != null &&
-                              Number.isFinite(b.serviceChargePercent) ? (
+                                Number.isFinite(b.serviceChargePercent) ? (
                                 <span
                                   className="text-muted-foreground"
                                   title={`Service charges ${b.serviceChargePercent}% by category`}
@@ -2614,27 +2665,25 @@ export function VendorDashboardPage() {
               </div>
               {!canCreateEvents && (
                 <div
-                  className={`mb-6 rounded-xl border p-4 ${
-                    (() => {
-                      const g = eventCreationGateCopy(vendorApprovalStatus, kycForm.status);
-                      if (g.variant === "reject") return "border-red-500/20 bg-red-500/5";
-                      if (g.variant === "pending") return "border-amber-500/20 bg-amber-500/5";
-                      return "border-sky-500/25 bg-sky-500/5";
-                    })()
-                  }`}
+                  className={`mb-6 rounded-xl border p-4 ${(() => {
+                    const g = eventCreationGateCopy(vendorApprovalStatus, kycForm.status);
+                    if (g.variant === "reject") return "border-red-500/20 bg-red-500/5";
+                    if (g.variant === "pending") return "border-amber-500/20 bg-amber-500/5";
+                    return "border-sky-500/25 bg-sky-500/5";
+                  })()
+                    }`}
                 >
                   {(() => {
                     const g = eventCreationGateCopy(vendorApprovalStatus, kycForm.status);
                     return (
                       <>
                         <p
-                          className={`text-[0.875rem] mb-1 ${
-                            g.variant === "reject"
-                              ? "text-red-600"
-                              : g.variant === "pending"
-                                ? "text-amber-700"
-                                : "text-sky-800"
-                          }`}
+                          className={`text-[0.875rem] mb-1 ${g.variant === "reject"
+                            ? "text-red-600"
+                            : g.variant === "pending"
+                              ? "text-amber-700"
+                              : "text-sky-800"
+                            }`}
                           style={{ fontWeight: 700 }}
                         >
                           {g.title}
@@ -2688,101 +2737,99 @@ export function VendorDashboardPage() {
                   ) : null}
                 </div>
               ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                {vendorEvents.map((event) => (
-                  <div
-                    key={event.id}
-                    className={`bg-card rounded-xl border border-border/60 overflow-hidden transition-all duration-300 ${!event.active ? "opacity-60" : "hover:shadow-lg hover:shadow-primary/5"}`}
-                  >
-                    <div className="relative">
-                      <img
-                        src={event.image}
-                        alt={event.title}
-                        loading="lazy"
-                        className="w-full h-40 object-cover"
-                      />
-                      {!event.active && (
-                        <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  {vendorEvents.map((event) => (
+                    <div
+                      key={event.id}
+                      className={`bg-card rounded-xl border border-border/60 overflow-hidden transition-all duration-300 ${!event.active ? "opacity-60" : "hover:shadow-lg hover:shadow-primary/5"}`}
+                    >
+                      <div className="relative">
+                        <img
+                          src={event.image}
+                          alt={event.title}
+                          loading="lazy"
+                          className="w-full h-40 object-cover"
+                        />
+                        {!event.active && (
+                          <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
+                            <span
+                              className="bg-black/70 text-white px-3 py-1.5 rounded-md text-[0.75rem]"
+                              style={{ fontWeight: 600 }}
+                            >
+                              Deactivated
+                            </span>
+                          </div>
+                        )}
+                        <div className="absolute top-2.5 right-2.5">
                           <span
-                            className="bg-black/70 text-white px-3 py-1.5 rounded-md text-[0.75rem]"
-                            style={{ fontWeight: 600 }}
+                            className={`px-2 py-1 rounded-md text-[0.625rem] ${event.active ? "bg-green-500/90 text-white" : "bg-muted-foreground/80 text-white"}`}
+                            style={{ fontWeight: 700 }}
                           >
-                            Deactivated
+                            {event.active ? "Active" : "Inactive"}
                           </span>
                         </div>
-                      )}
-                      <div className="absolute top-2.5 right-2.5">
-                        <span
-                          className={`px-2 py-1 rounded-md text-[0.625rem] ${event.active ? "bg-green-500/90 text-white" : "bg-muted-foreground/80 text-white"}`}
-                          style={{ fontWeight: 700 }}
+                      </div>
+                      <div className="p-4">
+                        <h4
+                          className="text-[0.875rem] text-foreground mb-1"
+                          style={{ fontWeight: 600 }}
                         >
-                          {event.active ? "Active" : "Inactive"}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="p-4">
-                      <h4
-                        className="text-[0.875rem] text-foreground mb-1"
-                        style={{ fontWeight: 600 }}
-                      >
-                        {event.title}
-                      </h4>
-                      <div className="flex items-center justify-between mb-1">
-                        <p className="text-[0.75rem] text-muted-foreground">
-                          {event.price != null
-                            ? `₹${event.price.toLocaleString()} / person`
-                            : "Price on request"}
-                        </p>
-                        <p className="text-[0.6875rem] text-muted-foreground">
-                          {event.soldTickets}/{event.totalCapacity} sold
-                        </p>
-                      </div>
-                      {/* Progress bar */}
-                      <div className="w-full h-1.5 bg-secondary rounded-full overflow-hidden mb-4">
-                        <div
-                          className="h-full bg-primary rounded-full transition-all"
-                          style={{
-                            width: `${
-                              event.totalCapacity
+                          {event.title}
+                        </h4>
+                        <div className="flex items-center justify-between mb-1">
+                          <p className="text-[0.75rem] text-muted-foreground">
+                            {event.price != null
+                              ? `₹${event.price.toLocaleString()} / person`
+                              : "Price on request"}
+                          </p>
+                          <p className="text-[0.6875rem] text-muted-foreground">
+                            {event.soldTickets}/{event.totalCapacity} sold
+                          </p>
+                        </div>
+                        {/* Progress bar */}
+                        <div className="w-full h-1.5 bg-secondary rounded-full overflow-hidden mb-4">
+                          <div
+                            className="h-full bg-primary rounded-full transition-all"
+                            style={{
+                              width: `${event.totalCapacity
                                 ? (event.soldTickets / event.totalCapacity) * 100
                                 : 0
-                            }%`,
-                          }}
-                        />
-                      </div>
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => goToEditEvent(event.id)}
-                          className="flex-1 flex items-center justify-center gap-1.5 text-[0.75rem] py-2 border border-border/60 rounded-lg hover:bg-secondary transition-colors"
-                          style={{ fontWeight: 500 }}
-                        >
-                          <Pencil className="w-3.5 h-3.5" /> Edit
-                        </button>
-                        <button
-                          onClick={() => toggleEvent(event.id)}
-                          className={`flex items-center justify-center gap-1 text-[0.75rem] py-2 px-3 rounded-lg transition-colors border ${
-                            event.active
+                                }%`,
+                            }}
+                          />
+                        </div>
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => goToEditEvent(event.id)}
+                            className="flex-1 flex items-center justify-center gap-1.5 text-[0.75rem] py-2 border border-border/60 rounded-lg hover:bg-secondary transition-colors"
+                            style={{ fontWeight: 500 }}
+                          >
+                            <Pencil className="w-3.5 h-3.5" /> Edit
+                          </button>
+                          <button
+                            onClick={() => toggleEvent(event.id)}
+                            className={`flex items-center justify-center gap-1 text-[0.75rem] py-2 px-3 rounded-lg transition-colors border ${event.active
                               ? "border-amber-500/20 text-amber-600 hover:bg-amber-500/5"
                               : "border-green-500/20 text-green-600 hover:bg-green-500/5"
-                          }`}
-                        >
-                          {event.active ? (
-                            <PowerOff className="w-3.5 h-3.5" />
-                          ) : (
-                            <Power className="w-3.5 h-3.5" />
-                          )}
-                        </button>
-                        <button
-                          onClick={() => handleDeleteEvent(event.id)}
-                          className="flex items-center justify-center text-[0.75rem] py-2 px-3 border border-destructive/20 text-destructive rounded-lg hover:bg-destructive/5 transition-colors"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                              }`}
+                          >
+                            {event.active ? (
+                              <PowerOff className="w-3.5 h-3.5" />
+                            ) : (
+                              <Power className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                          <button
+                            onClick={() => handleDeleteEvent(event.id)}
+                            className="flex items-center justify-center text-[0.75rem] py-2 px-3 border border-destructive/20 text-destructive rounded-lg hover:bg-destructive/5 transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
               )}
             </motion.div>
           )}
@@ -2861,423 +2908,167 @@ export function VendorDashboardPage() {
                     </div>
                   ) : null}
                   <div className="bg-card rounded-xl border border-border/60 p-7">
-                <h3
-                  className="text-[1.125rem] text-foreground mb-7"
-                  style={{ fontWeight: 700 }}
-                >
-                  {editingEventId != null ? "Edit Event" : "Create New Event"}
-                </h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  <div>
-                    <label
-                      className="text-[0.6875rem] text-muted-foreground mb-2 block uppercase tracking-wider"
-                      style={{ fontWeight: 600 }}
+                    <h3
+                      className="text-[1.125rem] text-foreground mb-7"
+                      style={{ fontWeight: 700 }}
                     >
-                      Event Title
-                    </label>
-                    <input
-                      type="text"
-                      value={formData.title}
-                      onChange={(e) =>
-                        setFormData({ ...formData, title: e.target.value })
-                      }
-                      placeholder="Enter event title"
-                      className={inputClass}
-                    />
-                  </div>
-                  <div>
-                    <label
-                      className="text-[0.6875rem] text-muted-foreground mb-2 block uppercase tracking-wider"
-                      style={{ fontWeight: 600 }}
-                    >
-                      Category
-                    </label>
-                    <div className="relative">
-                      <select
-                        value={selectedCategory}
-                        onChange={(e) => handleCategoryChange(e.target.value)}
-                        className={`${inputClass} appearance-none cursor-pointer`}
-                      >
-                        <option value="">Select category</option>
-                        {vendorCategories.map((cat) => (
-                          <option key={cat.id} value={cat.id}>
-                            {cat.name}
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-muted-foreground" />
-                    </div>
-                  </div>
-                  <div className="flex flex-col h-full min-h-0">
-                    <label
-                      className="text-[0.6875rem] text-muted-foreground mb-2 block uppercase tracking-wider shrink-0"
-                      style={{ fontWeight: 600 }}
-                    >
-                      Description
-                    </label>
-                    <textarea
-                      value={formData.description}
-                      onChange={(e) =>
-                        setFormData({ ...formData, description: e.target.value })
-                      }
-                      placeholder="Describe your event..."
-                      className={`${inputClass} resize-none flex-1 min-h-[100px] md:min-h-[110px]`}
-                    />
-                  </div>
-                  <div className="flex flex-col h-full min-h-0">
-                    <label
-                      className="text-[0.6875rem] text-muted-foreground mb-2 block uppercase tracking-wider shrink-0"
-                      style={{ fontWeight: 600 }}
-                    >
-                      Images
-                    </label>
-                    <input
-                      ref={eventImageInputRef}
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      className="hidden"
-                      onChange={handleEventImageChange}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => eventImageInputRef.current?.click()}
-                      disabled={eventImageUploading}
-                      className="w-full flex-1 min-h-[100px] md:min-h-[110px] border-2 border-dashed border-border/60 rounded-xl px-3 py-2 text-center hover:border-primary/30 transition-colors cursor-pointer bg-secondary/20 disabled:opacity-60 flex flex-col items-center justify-center gap-0.5"
-                    >
-                      <Upload className="w-6 h-6 text-muted-foreground shrink-0" />
-                      <p className="text-[0.8125rem] text-muted-foreground">
-                        {eventImageUploading
-                          ? "Uploading…"
-                          : "Click to upload event images"}
-                      </p>
-                      <p className="text-[0.6875rem] text-muted-foreground">
-                        Minimum 1, maximum 5 images (each max 5MB)
-                      </p>
-                    </button>
-                    {eventImageObject.length > 0 && (
-                      <div className="mt-3 shrink-0">
-                        <p
-                          className="text-[0.6875rem] text-muted-foreground mb-1"
-                          style={{ fontWeight: 600 }}
-                        >
-                          Preview ({eventImageObject.length}/{MAX_EVENT_IMAGES})
-                        </p>
-                        <div className="grid grid-cols-3 gap-2">
-                          {eventImageObject.map((img, idx) => {
-                            const src = img.startsWith("http")
-                              ? img
-                              : `${apiOrigin}${img}`;
-                            return (
-                              <div
-                                key={`${img}-${idx}`}
-                                className="relative rounded-lg overflow-hidden border border-border/60"
-                              >
-                                <img
-                                  src={src}
-                                  alt={`Event image ${idx + 1}`}
-                                  loading="lazy"
-                                  className="h-20 w-full object-cover"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => removeEventImage(idx)}
-                                  className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/60 text-white text-xs"
-                                  aria-label="Remove image"
-                                >
-                                  <X className="w-3.5 h-3.5 mx-auto" />
-                                </button>
-                                {idx === 0 ? (
-                                  <span className="absolute bottom-1 left-1 text-[0.625rem] px-1.5 py-0.5 rounded bg-primary text-white">
-                                    Primary
-                                  </span>
-                                ) : null}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                  <div className="md:col-span-2">
-                    <label
-                      className="text-[0.6875rem] text-muted-foreground mb-2 block uppercase tracking-wider"
-                      style={{ fontWeight: 600 }}
-                    >
-                    What&apos;s Included / Not Included
-                    </label>
-                    <IncludedExcludedEditor value={mentionImgObject} onChange={setMentionImgObject} />
-                  </div>
-                  <div className="md:col-span-2">
-                    <label
-                      className="text-[0.6875rem] text-muted-foreground mb-2 block uppercase tracking-wider"
-                      style={{ fontWeight: 600 }}
-                    >
-                      Location
-                    </label>
-                    <input
-                      type="text"
-                      value={formData.location}
-                      onChange={(e) =>
-                        setFormData({ ...formData, location: e.target.value })
-                      }
-                      placeholder="Enter venue address"
-                      className={inputClass}
-                    />
-                  </div>
-                  <div>
-                    <label
-                      className="text-[0.6875rem] text-muted-foreground mb-2 block uppercase tracking-wider"
-                      style={{ fontWeight: 600 }}
-                    >
-                      YouTube link
-                    </label>
-                    <input
-                      type="url"
-                      value={formData.youtubeLink}
-                      onChange={(e) =>
-                        setFormData({ ...formData, youtubeLink: e.target.value })
-                      }
-                      placeholder="https://www.youtube.com/watch?v=..."
-                      className={inputClass}
-                    />
-                  </div>
-                  <div className="md:col-span-2">
-                    <VenueDetailsEditor
-                      items={venueDetails}
-                      onChange={setVenueDetails}
-                      inputClass={inputClass}
-                    />
-                  </div>
-                  <div className="md:col-span-2">
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      {editingEventId != null ? "Edit Event" : "Create New Event"}
+                    </h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                       <div>
                         <label
                           className="text-[0.6875rem] text-muted-foreground mb-2 block uppercase tracking-wider"
                           style={{ fontWeight: 600 }}
                         >
-                          City
+                          Event Title
+                        </label>
+                        <input
+                          type="text"
+                          value={formData.title}
+                          onChange={(e) =>
+                            setFormData({ ...formData, title: e.target.value })
+                          }
+                          placeholder="Enter event title"
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label
+                          className="text-[0.6875rem] text-muted-foreground mb-2 block uppercase tracking-wider"
+                          style={{ fontWeight: 600 }}
+                        >
+                          Category
                         </label>
                         <div className="relative">
                           <select
-                            value={formData.city}
-                            onChange={(e) => handleCityChange(e.target.value)}
+                            value={selectedCategory}
+                            onChange={(e) => handleCategoryChange(e.target.value)}
                             className={`${inputClass} appearance-none cursor-pointer`}
                           >
-                            <option value="">Select city</option>
-                            {cities.map((city) => (
-                              <option key={city.id} value={city.city_name}>
-                                {city.city_name}
+                            <option value="">Select category</option>
+                            {vendorCategories.map((cat) => (
+                              <option key={cat.id} value={cat.id}>
+                                {cat.name}
                               </option>
                             ))}
                           </select>
                           <ChevronDown className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-muted-foreground" />
                         </div>
                       </div>
-                      <div>
+                      <div className="flex flex-col h-full min-h-0">
                         <label
-                          className="text-[0.6875rem] text-muted-foreground mb-2 block uppercase tracking-wider"
+                          className="text-[0.6875rem] text-muted-foreground mb-2 block uppercase tracking-wider shrink-0"
                           style={{ fontWeight: 600 }}
                         >
-                          State
+                          Description
                         </label>
-                        <input
-                          type="text"
-                          value={formData.state}
-                          disabled
-                          placeholder="Auto from city"
-                          className={`${inputClass} opacity-80 cursor-not-allowed`}
-                        />
-                      </div>
-                      <div>
-                        <label
-                          className="text-[0.6875rem] text-muted-foreground mb-2 block uppercase tracking-wider"
-                          style={{ fontWeight: 600 }}
-                        >
-                          Country
-                        </label>
-                        <input
-                          type="text"
-                          value={formData.country}
-                          disabled
-                          placeholder="Auto from city"
-                          className={`${inputClass} opacity-80 cursor-not-allowed`}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                  <div className="md:col-span-2">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                      <div>
-                        <label
-                          className="text-[0.6875rem] text-muted-foreground mb-2 block uppercase tracking-wider"
-                          style={{ fontWeight: 600 }}
-                        >
-                          Start Date
-                        </label>
-                        <input
-                          type="date"
-                          value={formData.date}
+                        <textarea
+                          value={formData.description}
                           onChange={(e) =>
-                            setFormData({ ...formData, date: e.target.value })
+                            setFormData({ ...formData, description: e.target.value })
                           }
-                          className={inputClass}
+                          placeholder="Describe your event..."
+                          className={`${inputClass} resize-none flex-1 min-h-[100px] md:min-h-[110px]`}
                         />
                       </div>
-                      <div>
+                      <div className="flex flex-col h-full min-h-0">
                         <label
-                          className="text-[0.6875rem] text-muted-foreground mb-2 block uppercase tracking-wider"
+                          className="text-[0.6875rem] text-muted-foreground mb-2 block uppercase tracking-wider shrink-0"
                           style={{ fontWeight: 600 }}
                         >
-                          End Date
+                          Images
                         </label>
                         <input
-                          type="date"
-                          value={formData.endDate}
-                          min={formData.date || undefined}
-                          onChange={(e) =>
-                            setFormData({ ...formData, endDate: e.target.value })
-                          }
-                          className={inputClass}
+                          ref={eventImageInputRef}
+                          type="file"
+                          accept="image/*"
+                          multiple
+                          className="hidden"
+                          onChange={handleEventImageChange}
                         />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Linked packages (pricing comes from package tickets) */}
-                  <div className="md:col-span-2">
-                    <div className="rounded-xl border border-border/60 p-4 bg-secondary/10">
-                      <div className="flex items-start justify-between gap-3 mb-3">
-                        <div>
-                          <h4 className="text-[0.8125rem] text-foreground" style={{ fontWeight: 700 }}>
-                            Packages *
-                          </h4>
-                          <p className="text-[0.75rem] text-muted-foreground mt-0.5">
-                            Select one or more packages. Deleting a package removes it from linked events.
-                          </p>
-                        </div>
                         <button
                           type="button"
-                          onClick={() => goToTab("packages")}
-                          className="text-[0.75rem] text-primary hover:underline shrink-0"
-                          style={{ fontWeight: 600 }}
+                          onClick={() => eventImageInputRef.current?.click()}
+                          disabled={eventImageUploading}
+                          className="w-full flex-1 min-h-[100px] md:min-h-[110px] border-2 border-dashed border-border/60 rounded-xl px-3 py-2 text-center hover:border-primary/30 transition-colors cursor-pointer bg-secondary/20 disabled:opacity-60 flex flex-col items-center justify-center gap-0.5"
                         >
-                          Manage packages
+                          <Upload className="w-6 h-6 text-muted-foreground shrink-0" />
+                          <p className="text-[0.8125rem] text-muted-foreground">
+                            {eventImageUploading
+                              ? "Uploading…"
+                              : "Click to upload event images"}
+                          </p>
+                          <p className="text-[0.6875rem] text-muted-foreground">
+                            Minimum 1, maximum 5 images (each max 5MB)
+                          </p>
                         </button>
+                        {eventImageObject.length > 0 && (
+                          <div className="mt-3 shrink-0">
+                            <p
+                              className="text-[0.6875rem] text-muted-foreground mb-1"
+                              style={{ fontWeight: 600 }}
+                            >
+                              Preview ({eventImageObject.length}/{MAX_EVENT_IMAGES})
+                            </p>
+                            <div className="grid grid-cols-3 gap-2">
+                              {eventImageObject.map((img, idx) => {
+                                const src = img.startsWith("http")
+                                  ? img
+                                  : `${apiOrigin}${img}`;
+                                return (
+                                  <div
+                                    key={`${img}-${idx}`}
+                                    className="relative rounded-lg overflow-hidden border border-border/60"
+                                  >
+                                    <img
+                                      src={src}
+                                      alt={`Event image ${idx + 1}`}
+                                      loading="lazy"
+                                      className="h-20 w-full object-cover"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => removeEventImage(idx)}
+                                      className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/60 text-white text-xs"
+                                      aria-label="Remove image"
+                                    >
+                                      <X className="w-3.5 h-3.5 mx-auto" />
+                                    </button>
+                                    {idx === 0 ? (
+                                      <span className="absolute bottom-1 left-1 text-[0.625rem] px-1.5 py-0.5 rounded bg-primary text-white">
+                                        Primary
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
                       </div>
-                      {vendorPackagesLoading ? (
-                        <p className="text-[0.8125rem] text-muted-foreground">Loading your packages…</p>
-                      ) : vendorPackageOptions.length === 0 ? (
-                        <p className="text-[0.8125rem] text-muted-foreground">
-                          No packages yet. Create packages first from the Packages tab.
-                        </p>
-                      ) : (
-                        <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-                          {vendorPackageOptions.map((pkg) => {
-                            const pkgId = Number(pkg.id ?? 0);
-                            const selected = eventPackages.some(
-                              (p) =>
-                                (p.source_package_id != null &&
-                                  p.source_package_id === pkgId) ||
-                                (p.name === String(pkg.name ?? "") &&
-                                  p.price === String(pkg.price ?? "")),
-                            );
-                            return (
-                              <label
-                                key={pkgId || String(pkg.name)}
-                                className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
-                                  selected
-                                    ? "border-primary bg-primary/5"
-                                    : "border-border/60 hover:border-primary/30"
-                                }`}
-                              >
-                                <input
-                                  type="checkbox"
-                                  className="mt-1 rounded border-border"
-                                  checked={selected}
-                                  onChange={() => {
-                                    if (selected) {
-                                      setEventPackages((prev) =>
-                                        prev.filter(
-                                          (p) =>
-                                            !(
-                                              (p.source_package_id != null &&
-                                                p.source_package_id === pkgId) ||
-                                              (p.name === String(pkg.name ?? "") &&
-                                                p.price === String(pkg.price ?? ""))
-                                            ),
-                                        ),
-                                      );
-                                    } else {
-                                      setEventPackages((prev) => [
-                                        ...prev,
-                                        snapshotFromVendorPackage(pkg),
-                                      ]);
-                                    }
-                                  }}
-                                />
-                                <div className="min-w-0 flex-1">
-                                  <p className="text-[0.8125rem] text-foreground" style={{ fontWeight: 700 }}>
-                                    {String(pkg.name ?? "Package")}
-                                  </p>
-                                  <p className="text-[0.6875rem] text-muted-foreground">
-                                    {String(pkg.category ?? "")} · ₹{String(pkg.price ?? "—")}
-                                  </p>
-                                </div>
-                              </label>
-                            );
-                          })}
-                        </div>
-                      )}
-                      {eventPackages.length > 0 ? (
-                        <p className="text-[0.6875rem] text-primary mt-3" style={{ fontWeight: 600 }}>
-                          {eventPackages.length} package{eventPackages.length === 1 ? "" : "s"} selected (snapshotted on save)
-                        </p>
-                      ) : (
-                        <p className="text-[0.6875rem] text-destructive mt-3" style={{ fontWeight: 600 }}>
-                          Select at least one package — required to publish or save
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="md:col-span-2">
-                    <label
-                      className="text-[0.6875rem] text-muted-foreground mb-2 block uppercase tracking-wider"
-                      style={{ fontWeight: 600 }}
-                    >
-                      Event HTML
-                    </label>
-                    <textarea
-                      value={formData.eventHtml}
-                      onChange={(e) =>
-                        setFormData({ ...formData, eventHtml: e.target.value })
-                      }
-                      rows={10}
-                      placeholder="<div>Your custom HTML...</div>"
-                      className={`${inputClass} font-mono text-[0.8125rem] leading-relaxed resize-y min-h-[10rem]`}
-                    />
-                    <p className="text-[0.6875rem] text-muted-foreground mt-2">
-                      Custom HTML shown on the event page below &quot;Choose a Package&quot;.
-                    </p>
-                  </div>
-
-                  <div className="md:col-span-2">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
+                      <div className="md:col-span-2">
                         <label
                           className="text-[0.6875rem] text-muted-foreground mb-2 block uppercase tracking-wider"
                           style={{ fontWeight: 600 }}
                         >
-                          Duration
+                          What&apos;s Included / Not Included
+                        </label>
+                        <IncludedExcludedEditor value={mentionImgObject} onChange={setMentionImgObject} />
+                      </div>
+                      <div className="md:col-span-2">
+                        <label
+                          className="text-[0.6875rem] text-muted-foreground mb-2 block uppercase tracking-wider"
+                          style={{ fontWeight: 600 }}
+                        >
+                          Location
                         </label>
                         <input
                           type="text"
-                          value={formData.duration}
+                          value={formData.location}
                           onChange={(e) =>
-                            setFormData({ ...formData, duration: e.target.value })
+                            setFormData({ ...formData, location: e.target.value })
                           }
-                          placeholder="e.g. 2-3 Hours"
+                          placeholder="Enter venue address"
                           className={inputClass}
                         />
                       </div>
@@ -3286,175 +3077,430 @@ export function VendorDashboardPage() {
                           className="text-[0.6875rem] text-muted-foreground mb-2 block uppercase tracking-wider"
                           style={{ fontWeight: 600 }}
                         >
-                          Total Capacity
+                          YouTube link
                         </label>
                         <input
-                          type="text"
-                          value={formData.totalCapacity}
+                          type="url"
+                          value={formData.youtubeLink}
                           onChange={(e) =>
-                            setFormData({
-                              ...formData,
-                              totalCapacity: e.target.value,
-                            })
+                            setFormData({ ...formData, youtubeLink: e.target.value })
                           }
-                          placeholder="Total tickets"
+                          placeholder="https://www.youtube.com/watch?v=..."
                           className={inputClass}
                         />
                       </div>
-                    </div>
-                  </div>
-
-                  {selectedCategoryDynamicFields.length > 0 && (
-                    <div className="md:col-span-2 space-y-4 pt-2 border-t border-border/60">
-                      <h4
-                        className="text-[0.8125rem] text-foreground uppercase tracking-wider"
-                        style={{ fontWeight: 700 }}
-                      >
-                        Category Specific Inputs
-                      </h4>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {selectedCategoryDynamicFields.map((field) => (
-                          <div
-                            key={field.key}
-                            className={field.type === "textarea" ? "md:col-span-2" : ""}
-                          >
+                      <div className="md:col-span-2">
+                        <VenueDetailsEditor
+                          items={venueDetails}
+                          onChange={setVenueDetails}
+                          inputClass={inputClass}
+                        />
+                      </div>
+                      <div className="md:col-span-2">
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                          <div>
                             <label
                               className="text-[0.6875rem] text-muted-foreground mb-2 block uppercase tracking-wider"
                               style={{ fontWeight: 600 }}
                             >
-                              {field.label}
+                              City
                             </label>
-                            {field.type === "textarea" ? (
-                              <textarea
-                                rows={3}
-                                value={eventFormData[field.key] || ""}
-                                onChange={(e) =>
-                                  updateDynamicFieldValue(field.key, e.target.value)
-                                }
-                                placeholder={
-                                  field.placeholder || undefined
-                                }
-                                className={`${inputClass} resize-none`}
-                              />
-                            ) : field.type === "option" ? (
-                              <div className="relative">
-                                <select
-                                  value={eventFormData[field.key] || ""}
-                                  onChange={(e) =>
-                                    updateDynamicFieldValue(field.key, e.target.value)
-                                  }
-                                  className={`${inputClass} appearance-none cursor-pointer`}
-                                >
-                                  <option value="">
-                                    {field.placeholder?.trim()
-                                      ? field.placeholder
-                                      : "Select option"}
+                            <div className="relative">
+                              <select
+                                value={formData.city}
+                                onChange={(e) => handleCityChange(e.target.value)}
+                                className={`${inputClass} appearance-none cursor-pointer`}
+                              >
+                                <option value="">Select city</option>
+                                {cities.map((city) => (
+                                  <option key={city.id} value={city.city_name}>
+                                    {city.city_name}
                                   </option>
-                                  {(field.options || []).map((opt) => (
-                                    <option key={opt} value={opt}>
-                                      {opt}
-                                    </option>
-                                  ))}
-                                </select>
-                                <ChevronDown className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-muted-foreground" />
-                              </div>
-                            ) : (
-                              <input
-                                type={field.type === "number" ? "number" : "text"}
-                                value={eventFormData[field.key] || ""}
-                                onChange={(e) =>
-                                  updateDynamicFieldValue(field.key, e.target.value)
-                                }
-                                placeholder={field.placeholder || undefined}
-                                className={inputClass}
-                              />
-                            )}
+                                ))}
+                              </select>
+                              <ChevronDown className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-muted-foreground" />
+                            </div>
                           </div>
-                        ))}
+                          <div>
+                            <label
+                              className="text-[0.6875rem] text-muted-foreground mb-2 block uppercase tracking-wider"
+                              style={{ fontWeight: 600 }}
+                            >
+                              State
+                            </label>
+                            <input
+                              type="text"
+                              value={formData.state}
+                              disabled
+                              placeholder="Auto from city"
+                              className={`${inputClass} opacity-80 cursor-not-allowed`}
+                            />
+                          </div>
+                          <div>
+                            <label
+                              className="text-[0.6875rem] text-muted-foreground mb-2 block uppercase tracking-wider"
+                              style={{ fontWeight: 600 }}
+                            >
+                              Country
+                            </label>
+                            <input
+                              type="text"
+                              value={formData.country}
+                              disabled
+                              placeholder="Auto from city"
+                              className={`${inputClass} opacity-80 cursor-not-allowed`}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                      <div className="md:col-span-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                          <div>
+                            <label
+                              className="text-[0.6875rem] text-muted-foreground mb-2 block uppercase tracking-wider"
+                              style={{ fontWeight: 600 }}
+                            >
+                              Start Date
+                            </label>
+                            <input
+                              type="date"
+                              value={formData.date}
+                              onChange={(e) =>
+                                setFormData({ ...formData, date: e.target.value })
+                              }
+                              className={inputClass}
+                            />
+                          </div>
+                          <div>
+                            <label
+                              className="text-[0.6875rem] text-muted-foreground mb-2 block uppercase tracking-wider"
+                              style={{ fontWeight: 600 }}
+                            >
+                              End Date
+                            </label>
+                            <input
+                              type="date"
+                              value={formData.endDate}
+                              min={formData.date || undefined}
+                              onChange={(e) =>
+                                setFormData({ ...formData, endDate: e.target.value })
+                              }
+                              className={inputClass}
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Linked packages (pricing comes from package tickets) */}
+                      <div className="md:col-span-2">
+                        <div className="rounded-xl border border-border/60 p-4 bg-secondary/10">
+                          <div className="flex items-start justify-between gap-3 mb-3">
+                            <div>
+                              <h4 className="text-[0.8125rem] text-foreground" style={{ fontWeight: 700 }}>
+                                Packages *
+                              </h4>
+                              <p className="text-[0.75rem] text-muted-foreground mt-0.5">
+                                Select one or more packages. Deleting a package removes it from linked events.
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => goToTab("packages")}
+                              className="text-[0.75rem] text-primary hover:underline shrink-0"
+                              style={{ fontWeight: 600 }}
+                            >
+                              Manage packages
+                            </button>
+                          </div>
+                          {vendorPackagesLoading ? (
+                            <p className="text-[0.8125rem] text-muted-foreground">Loading your packages…</p>
+                          ) : vendorPackageOptions.length === 0 ? (
+                            <p className="text-[0.8125rem] text-muted-foreground">
+                              No packages yet. Create packages first from the Packages tab.
+                            </p>
+                          ) : (
+                            <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                              {vendorPackageOptions.map((pkg) => {
+                                const pkgId = Number(pkg.id ?? 0);
+                                const selected = eventPackages.some(
+                                  (p) =>
+                                    (p.source_package_id != null &&
+                                      p.source_package_id === pkgId) ||
+                                    (p.name === String(pkg.name ?? "") &&
+                                      p.price === String(pkg.price ?? "")),
+                                );
+                                return (
+                                  <label
+                                    key={pkgId || String(pkg.name)}
+                                    className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${selected
+                                      ? "border-primary bg-primary/5"
+                                      : "border-border/60 hover:border-primary/30"
+                                      }`}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      className="mt-1 rounded border-border"
+                                      checked={selected}
+                                      onChange={() => {
+                                        if (selected) {
+                                          setEventPackages((prev) =>
+                                            prev.filter(
+                                              (p) =>
+                                                !(
+                                                  (p.source_package_id != null &&
+                                                    p.source_package_id === pkgId) ||
+                                                  (p.name === String(pkg.name ?? "") &&
+                                                    p.price === String(pkg.price ?? ""))
+                                                ),
+                                            ),
+                                          );
+                                        } else {
+                                          setEventPackages((prev) => [
+                                            ...prev,
+                                            snapshotFromVendorPackage(pkg),
+                                          ]);
+                                        }
+                                      }}
+                                    />
+                                    <div className="min-w-0 flex-1">
+                                      <p className="text-[0.8125rem] text-foreground" style={{ fontWeight: 700 }}>
+                                        {String(pkg.name ?? "Package")}
+                                      </p>
+                                      <p className="text-[0.6875rem] text-muted-foreground">
+                                        {String(pkg.category ?? "")} · ₹{String(pkg.price ?? "—")}
+                                      </p>
+                                    </div>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          )}
+                          {eventPackages.length > 0 ? (
+                            <p className="text-[0.6875rem] text-primary mt-3" style={{ fontWeight: 600 }}>
+                              {eventPackages.length} package{eventPackages.length === 1 ? "" : "s"} selected (snapshotted on save)
+                            </p>
+                          ) : (
+                            <p className="text-[0.6875rem] text-destructive mt-3" style={{ fontWeight: 600 }}>
+                              Select at least one package — required to publish or save
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="md:col-span-2">
+                        <label
+                          className="text-[0.6875rem] text-muted-foreground mb-2 block uppercase tracking-wider"
+                          style={{ fontWeight: 600 }}
+                        >
+                          Event HTML
+                        </label>
+                        <textarea
+                          value={formData.eventHtml}
+                          onChange={(e) =>
+                            setFormData({ ...formData, eventHtml: e.target.value })
+                          }
+                          rows={10}
+                          placeholder="<div>Your custom HTML...</div>"
+                          className={`${inputClass} font-mono text-[0.8125rem] leading-relaxed resize-y min-h-[10rem]`}
+                        />
+                        <p className="text-[0.6875rem] text-muted-foreground mt-2">
+                          Custom HTML shown on the event page below &quot;Choose a Package&quot;.
+                        </p>
+                      </div>
+
+                      <div className="md:col-span-2">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          <div>
+                            <label
+                              className="text-[0.6875rem] text-muted-foreground mb-2 block uppercase tracking-wider"
+                              style={{ fontWeight: 600 }}
+                            >
+                              Duration
+                            </label>
+                            <input
+                              type="text"
+                              value={formData.duration}
+                              onChange={(e) =>
+                                setFormData({ ...formData, duration: e.target.value })
+                              }
+                              placeholder="e.g. 2-3 Hours"
+                              className={inputClass}
+                            />
+                          </div>
+                          <div>
+                            <label
+                              className="text-[0.6875rem] text-muted-foreground mb-2 block uppercase tracking-wider"
+                              style={{ fontWeight: 600 }}
+                            >
+                              Total Capacity
+                            </label>
+                            <input
+                              type="text"
+                              value={formData.totalCapacity}
+                              onChange={(e) =>
+                                setFormData({
+                                  ...formData,
+                                  totalCapacity: e.target.value,
+                                })
+                              }
+                              placeholder="Total tickets"
+                              className={inputClass}
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      {selectedCategoryDynamicFields.length > 0 && (
+                        <div className="md:col-span-2 space-y-4 pt-2 border-t border-border/60">
+                          <h4
+                            className="text-[0.8125rem] text-foreground uppercase tracking-wider"
+                            style={{ fontWeight: 700 }}
+                          >
+                            Category Specific Inputs
+                          </h4>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {selectedCategoryDynamicFields.map((field) => (
+                              <div
+                                key={field.key}
+                                className={field.type === "textarea" ? "md:col-span-2" : ""}
+                              >
+                                <label
+                                  className="text-[0.6875rem] text-muted-foreground mb-2 block uppercase tracking-wider"
+                                  style={{ fontWeight: 600 }}
+                                >
+                                  {field.label}
+                                </label>
+                                {field.type === "textarea" ? (
+                                  <textarea
+                                    rows={3}
+                                    value={eventFormData[field.key] || ""}
+                                    onChange={(e) =>
+                                      updateDynamicFieldValue(field.key, e.target.value)
+                                    }
+                                    placeholder={
+                                      field.placeholder || undefined
+                                    }
+                                    className={`${inputClass} resize-none`}
+                                  />
+                                ) : field.type === "option" ? (
+                                  <div className="relative">
+                                    <select
+                                      value={eventFormData[field.key] || ""}
+                                      onChange={(e) =>
+                                        updateDynamicFieldValue(field.key, e.target.value)
+                                      }
+                                      className={`${inputClass} appearance-none cursor-pointer`}
+                                    >
+                                      <option value="">
+                                        {field.placeholder?.trim()
+                                          ? field.placeholder
+                                          : "Select option"}
+                                      </option>
+                                      {(field.options || []).map((opt) => (
+                                        <option key={opt} value={opt}>
+                                          {opt}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    <ChevronDown className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-muted-foreground" />
+                                  </div>
+                                ) : (
+                                  <input
+                                    type={field.type === "number" ? "number" : "text"}
+                                    value={eventFormData[field.key] || ""}
+                                    onChange={(e) =>
+                                      updateDynamicFieldValue(field.key, e.target.value)
+                                    }
+                                    placeholder={field.placeholder || undefined}
+                                    className={inputClass}
+                                  />
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="md:col-span-2 space-y-3 pt-4 border-t border-border/60">
+                        <h4
+                          className="text-[0.8125rem] text-foreground uppercase tracking-wider"
+                          style={{ fontWeight: 700 }}
+                        >
+                          Booking options
+                        </h4>
+                        <div className="flex flex-col sm:flex-row gap-4">
+                          <label className="flex items-center gap-3 cursor-pointer rounded-lg border border-border/60 px-4 py-3 hover:bg-secondary/50 transition-colors flex-1">
+                            <input
+                              type="checkbox"
+                              checked={formData.inquiryForm}
+                              onChange={(e) =>
+                                setFormData({
+                                  ...formData,
+                                  inquiryForm: e.target.checked,
+                                })
+                              }
+                              className="h-4 w-4 rounded border-border text-primary focus:ring-primary/30"
+                            />
+                            <span className="text-[0.8125rem]" style={{ fontWeight: 600 }}>
+                              Inquiry form
+                            </span>
+                          </label>
+                          <label className="flex items-center gap-3 cursor-pointer rounded-lg border border-border/60 px-4 py-3 hover:bg-secondary/50 transition-colors flex-1">
+                            <input
+                              type="checkbox"
+                              checked={formData.onlineBooking}
+                              onChange={(e) =>
+                                setFormData({
+                                  ...formData,
+                                  onlineBooking: e.target.checked,
+                                })
+                              }
+                              className="h-4 w-4 rounded border-border text-primary focus:ring-primary/30"
+                            />
+                            <span className="text-[0.8125rem]" style={{ fontWeight: 600 }}>
+                              Online booking
+                            </span>
+                          </label>
+                        </div>
+                      </div>
+
+                      <div className="md:col-span-2 flex flex-wrap gap-3 pt-4">
+                        <button
+                          onClick={(e) => {
+                            e.preventDefault();
+                            handleSubmit("published");
+                          }}
+                          disabled={eventPackages.length < 1}
+                          className="flex-1 min-w-[8rem] bg-gradient-to-r from-primary to-purple-glow text-white py-3 rounded-lg text-[0.8125rem] hover:shadow-lg hover:shadow-primary/25 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:shadow-none"
+                          style={{ fontWeight: 700 }}
+                        >
+                          Publish Event
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.preventDefault();
+                            handleSubmit("draft");
+                          }}
+                          disabled={eventPackages.length < 1}
+                          className="px-6 py-3 border border-border/60 rounded-lg text-[0.8125rem] text-muted-foreground hover:bg-secondary transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                          style={{ fontWeight: 500 }}
+                        >
+                          Save Draft
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            resetEventForm();
+                            goToTab("events");
+                          }}
+                          className="px-6 py-3 border border-border/60 rounded-lg text-[0.8125rem] text-muted-foreground hover:bg-secondary transition-colors"
+                          style={{ fontWeight: 500 }}
+                        >
+                          Cancel
+                        </button>
                       </div>
                     </div>
-                  )}
-
-                  <div className="md:col-span-2 space-y-3 pt-4 border-t border-border/60">
-                    <h4
-                      className="text-[0.8125rem] text-foreground uppercase tracking-wider"
-                      style={{ fontWeight: 700 }}
-                    >
-                      Booking options
-                    </h4>
-                    <div className="flex flex-col sm:flex-row gap-4">
-                      <label className="flex items-center gap-3 cursor-pointer rounded-lg border border-border/60 px-4 py-3 hover:bg-secondary/50 transition-colors flex-1">
-                        <input
-                          type="checkbox"
-                          checked={formData.inquiryForm}
-                          onChange={(e) =>
-                            setFormData({
-                              ...formData,
-                              inquiryForm: e.target.checked,
-                            })
-                          }
-                          className="h-4 w-4 rounded border-border text-primary focus:ring-primary/30"
-                        />
-                        <span className="text-[0.8125rem]" style={{ fontWeight: 600 }}>
-                          Inquiry form
-                        </span>
-                      </label>
-                      <label className="flex items-center gap-3 cursor-pointer rounded-lg border border-border/60 px-4 py-3 hover:bg-secondary/50 transition-colors flex-1">
-                        <input
-                          type="checkbox"
-                          checked={formData.onlineBooking}
-                          onChange={(e) =>
-                            setFormData({
-                              ...formData,
-                              onlineBooking: e.target.checked,
-                            })
-                          }
-                          className="h-4 w-4 rounded border-border text-primary focus:ring-primary/30"
-                        />
-                        <span className="text-[0.8125rem]" style={{ fontWeight: 600 }}>
-                          Online booking
-                        </span>
-                      </label>
-                    </div>
                   </div>
-
-                  <div className="md:col-span-2 flex flex-wrap gap-3 pt-4">
-                    <button
-                      onClick={(e) => {
-                        e.preventDefault();
-                        handleSubmit("published");
-                      }}
-                      disabled={eventPackages.length < 1}
-                      className="flex-1 min-w-[8rem] bg-gradient-to-r from-primary to-purple-glow text-white py-3 rounded-lg text-[0.8125rem] hover:shadow-lg hover:shadow-primary/25 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:shadow-none"
-                      style={{ fontWeight: 700 }}
-                    >
-                      Publish Event
-                    </button>
-                    <button
-                      onClick={(e) => {
-                        e.preventDefault();
-                        handleSubmit("draft");
-                      }}
-                      disabled={eventPackages.length < 1}
-                      className="px-6 py-3 border border-border/60 rounded-lg text-[0.8125rem] text-muted-foreground hover:bg-secondary transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
-                      style={{ fontWeight: 500 }}
-                    >
-                      Save Draft
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        resetEventForm();
-                        goToTab("events");
-                      }}
-                      className="px-6 py-3 border border-border/60 rounded-lg text-[0.8125rem] text-muted-foreground hover:bg-secondary transition-colors"
-                      style={{ fontWeight: 500 }}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              </div>
                 </>
               )}
             </motion.div>
@@ -3568,7 +3614,7 @@ export function VendorDashboardPage() {
                             <span className="inline-flex items-center gap-1">
                               ₹{Number(b.serviceCharges ?? 0).toLocaleString()}
                               {b.serviceChargePercent != null &&
-                              Number.isFinite(b.serviceChargePercent) ? (
+                                Number.isFinite(b.serviceChargePercent) ? (
                                 <span
                                   className="text-muted-foreground"
                                   title={`Service charges ${b.serviceChargePercent}% by category`}
@@ -3652,13 +3698,12 @@ export function VendorDashboardPage() {
                             </p>
                           </div>
                           <span
-                            className={`text-[0.6875rem] px-2 py-0.5 rounded-md uppercase shrink-0 ${
-                              inq.status === "new"
-                                ? "bg-amber-500/10 text-amber-700"
-                                : inq.status === "replied"
-                                  ? "bg-green-500/10 text-green-700"
-                                  : "bg-secondary text-muted-foreground"
-                            }`}
+                            className={`text-[0.6875rem] px-2 py-0.5 rounded-md uppercase shrink-0 ${inq.status === "new"
+                              ? "bg-amber-500/10 text-amber-700"
+                              : inq.status === "replied"
+                                ? "bg-green-500/10 text-green-700"
+                                : "bg-secondary text-muted-foreground"
+                              }`}
                             style={{ fontWeight: 600 }}
                           >
                             {inq.status}
@@ -3799,20 +3844,19 @@ export function VendorDashboardPage() {
                       </div>
                       <div className="flex items-center gap-2">
                         <select
-                          value={ticketStatuses[idx]}
+                          value={ticketStatuses[idx] ?? item.status ?? "available"}
                           onChange={(e) =>
                             setTicketStatuses((prev) => ({
                               ...prev,
                               [idx]: e.target.value,
                             }))
                           }
-                          className={`appearance-none px-3 py-2 rounded-lg text-[0.75rem] border cursor-pointer outline-none ${
-                            ticketStatuses[idx] === "available"
-                              ? "bg-green-500/8 border-green-500/15 text-green-600"
-                              : ticketStatuses[idx] === "out_of_stock"
-                                ? "bg-red-500/8 border-red-500/15 text-red-500"
-                                : "bg-muted border-border text-muted-foreground"
-                          }`}
+                          className={`appearance-none px-3 py-2 rounded-lg text-[0.75rem] border cursor-pointer outline-none ${(ticketStatuses[idx] ?? item.status ?? "available") === "available"
+                            ? "bg-green-500/8 border-green-500/15 text-green-600"
+                            : (ticketStatuses[idx] ?? item.status ?? "available") === "out_of_stock"
+                              ? "bg-red-500/8 border-red-500/15 text-red-500"
+                              : "bg-muted border-border text-muted-foreground"
+                            }`}
                           style={{ fontWeight: 600 }}
                         >
                           <option value="available">Available</option>
@@ -3824,7 +3868,7 @@ export function VendorDashboardPage() {
                     {item.adult.total > 0 && (
                       <div className="mt-3 w-full h-1.5 bg-secondary rounded-full overflow-hidden">
                         <div
-                          className={`h-full rounded-full transition-all ${ticketStatuses[idx] === "available" ? "bg-green-500" : ticketStatuses[idx] === "out_of_stock" ? "bg-red-500" : "bg-muted-foreground"}`}
+                          className={`h-full rounded-full transition-all ${(ticketStatuses[idx] ?? item.status ?? "available") === "available" ? "bg-green-500" : (ticketStatuses[idx] ?? item.status ?? "available") === "out_of_stock" ? "bg-red-500" : "bg-muted-foreground"}`}
                           style={{
                             width: `${(item.adult.available / item.adult.total) * 100}%`,
                           }}
@@ -4040,11 +4084,10 @@ export function VendorDashboardPage() {
                     supportMessages.map((m) => (
                       <div
                         key={m.id}
-                        className={`max-w-[80%] rounded-lg px-3 py-2 ${
-                          m.senderRole === "vendor"
-                            ? "ml-auto bg-primary/10 border border-primary/20"
-                            : "bg-card border border-border/60"
-                        }`}
+                        className={`max-w-[80%] rounded-lg px-3 py-2 ${m.senderRole === "vendor"
+                          ? "ml-auto bg-primary/10 border border-primary/20"
+                          : "bg-card border border-border/60"
+                          }`}
                       >
                         <p className="text-[0.6875rem] text-muted-foreground mb-0.5">{m.senderName}</p>
                         <p className="text-[0.8125rem] text-foreground whitespace-pre-wrap">{m.message}</p>
@@ -4232,13 +4275,12 @@ export function VendorDashboardPage() {
                             </td>
                             <td className="px-5 py-3.5">
                               <span
-                                className={`px-2.5 py-1 rounded-md text-[0.6875rem] border ${
-                                  p.status === "completed"
-                                    ? "bg-green-500/8 text-green-600 border-green-500/15"
-                                    : p.status === "pending"
-                                      ? "bg-amber-500/8 text-amber-600 border-amber-500/15"
-                                      : "bg-red-500/8 text-red-600 border-red-500/15"
-                                }`}
+                                className={`px-2.5 py-1 rounded-md text-[0.6875rem] border ${p.status === "completed"
+                                  ? "bg-green-500/8 text-green-600 border-green-500/15"
+                                  : p.status === "pending"
+                                    ? "bg-amber-500/8 text-amber-600 border-amber-500/15"
+                                    : "bg-red-500/8 text-red-600 border-red-500/15"
+                                  }`}
                                 style={{ fontWeight: 600 }}
                               >
                                 {p.statusLabel}
@@ -4343,13 +4385,12 @@ export function VendorDashboardPage() {
               </div>
 
               <div
-                className={`mb-6 rounded-xl border bg-gradient-to-r p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-sm ${
-                  vendorApprovalStatus === "Approved"
-                    ? "border-emerald-500/20 from-emerald-500/6 to-emerald-600/[0.04]"
-                    : vendorApprovalStatus === "Rejected"
-                      ? "border-red-500/20 from-red-500/6 to-red-600/[0.04]"
-                      : "border-amber-500/20 from-amber-500/8 to-amber-600/[0.05]"
-                }`}
+                className={`mb-6 rounded-xl border bg-gradient-to-r p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-sm ${vendorApprovalStatus === "Approved"
+                  ? "border-emerald-500/20 from-emerald-500/6 to-emerald-600/[0.04]"
+                  : vendorApprovalStatus === "Rejected"
+                    ? "border-red-500/20 from-red-500/6 to-red-600/[0.04]"
+                    : "border-amber-500/20 from-amber-500/8 to-amber-600/[0.05]"
+                  }`}
               >
                 <div className="flex items-start gap-3 sm:gap-4 min-w-0">
                   {vendorApprovalStatus === "Approved" ? (
@@ -4381,13 +4422,12 @@ export function VendorDashboardPage() {
                   </div>
                 </div>
                 <div
-                  className={`shrink-0 self-center sm:self-auto inline-flex items-center justify-center rounded-lg px-4 py-2.5 border text-[0.9375rem] sm:text-[1rem] ${
-                    vendorApprovalStatus === "Approved"
-                      ? "bg-emerald-500/10 text-emerald-900 border-emerald-500/25"
-                      : vendorApprovalStatus === "Rejected"
-                        ? "bg-red-500/10 text-red-900 border-red-500/25"
-                        : "bg-amber-500/10 text-amber-950 border-amber-500/25"
-                  }`}
+                  className={`shrink-0 self-center sm:self-auto inline-flex items-center justify-center rounded-lg px-4 py-2.5 border text-[0.9375rem] sm:text-[1rem] ${vendorApprovalStatus === "Approved"
+                    ? "bg-emerald-500/10 text-emerald-900 border-emerald-500/25"
+                    : vendorApprovalStatus === "Rejected"
+                      ? "bg-red-500/10 text-red-900 border-red-500/25"
+                      : "bg-amber-500/10 text-amber-950 border-amber-500/25"
+                    }`}
                   style={{ fontWeight: 700 }}
                 >
                   {vendorApprovalStatus}
@@ -4400,11 +4440,10 @@ export function VendorDashboardPage() {
                     key={tab}
                     type="button"
                     onClick={() => setProfileSubTab(tab)}
-                    className={`px-4 py-2.5 text-[0.8125rem] rounded-t-lg border-b-2 transition-colors ${
-                      profileSubTab === tab
-                        ? "border-amber-500 text-foreground"
-                        : "border-transparent text-muted-foreground hover:text-foreground"
-                    }`}
+                    className={`px-4 py-2.5 text-[0.8125rem] rounded-t-lg border-b-2 transition-colors ${profileSubTab === tab
+                      ? "border-amber-500 text-foreground"
+                      : "border-transparent text-muted-foreground hover:text-foreground"
+                      }`}
                     style={{ fontWeight: profileSubTab === tab ? 600 : 500 }}
                   >
                     {tab === "details" ? "Profile Details" : "KYC"}
